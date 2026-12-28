@@ -131,7 +131,7 @@ const make=(tag,text,props)=>Object.assign(document.createElement(tag),text!=nul
 const btn=(text,fn,off)=>make('button',text,{onclick:fn,disabled:!!off});
 const STATUS={off:'Not connected',join:'Connecting…',on:'Connected',retry:'Connection lost, reconnecting…'};
 function line(){const n=others.size+1;return status=='on'?`Room ${room.roomId} · ${n} player${n>1?'s':''}${ping===null?'':' · '+round(ping)+' ms'}`:STATUS[status]}
-function paint(){if(!ui.panel)return;ui.pill.textContent=status=='on'?line():status=='off'?'Multiplayer (N)':STATUS[status];ui.pill.dataset.status=status;
+function paint(){if(!ui.panel)return;ui.pill.textContent=status=='on'?line():status=='off'?'Multiplayer':STATUS[status];ui.pill.dataset.status=status;
  if(!api.open)return;ui.status.textContent=STATUS[status];ui.status.dataset.status=status;ui.note.textContent=note;ui.name.disabled=!!room||busy;
  const mode=room?'room':'lobby';if(view!==mode){view=mode;ui.lobby.hidden=mode!='lobby';ui.room.hidden=mode!='room'}
  if(room){ui.code.textContent=room.roomId;ui.ping.textContent=ping===null?'':'Ping '+round(ping)+' ms';
@@ -151,7 +151,7 @@ function build(){document.head.append(make('style',`
 #net [hidden]{display:none}[data-status]::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:#8a93a0}[data-status=on]::before{background:#3ddc84}[data-status=join]::before,[data-status=retry]::before{background:#ffb020}
 #tags{position:fixed;inset:0;overflow:hidden;pointer-events:none}.nametag{position:absolute;left:0;top:0;font:600 15px system-ui;padding:2px 9px;border-radius:4px;background:#0f1722c0;white-space:nowrap;transform-origin:50% 100%}`));
  ui.tags=make('div');ui.tags.id='tags';ren.domElement.after(ui.tags);
- ui.pill=make('button','Multiplayer (N)');ui.pill.dataset.a='net';ui.pill.dataset.status='off';$('top').append(ui.pill);
+ ui.pill=make('button','Multiplayer');ui.pill.dataset.a='net';ui.pill.dataset.status='off';$('top').append(ui.pill);
  const p=ui.panel=make('div');p.id='net';const box=make('div');box.className='in';p.append(box);document.body.append(p);
  const row=(...a)=>{const d=make('div');d.className='row';d.append(...a);return d},head=make('header'),close=make('button','Close');close.dataset.a='go';head.append(make('h2','Multiplayer'),close);
  ui.status=make('div');ui.note=make('p');ui.note.className='note';ui.note.setAttribute('role','status');

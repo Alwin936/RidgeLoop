@@ -1,8 +1,8 @@
-// Minimap (top right) and the full map (M, click the minimap, or the View button).
+// Minimap (bottom left, turns with the car) and the full map (M, click the minimap, or the View button).
 // North is up. The terrain picture and the roads are drawn once and reused.
 const GameMap=(()=>{
 const {min,max,abs,hypot,floor,PI,sin,cos,atan2}=Math;
-const EXT={x0:-5600,x1:6500,z0:-5400,z1:5400};                    // metres shown on the full map
+const EXT=World.EXT;                    // metres shown on the full map
 const SC=.2;                                                      // pixels per metre in the stored picture
 let P,height,base=null,cityDone=false,last=0,live=0,mini,full,view,open=false,zoom=1,cx=0,cz=0,drag=null,me=null,cars=[];
 const api={get open(){return open}};
@@ -13,18 +13,18 @@ function terrain(g){const step=40,w=Math.ceil((EXT.x1-EXT.x0)/step),h=Math.ceil(
  const x=c.getContext('2d'),img=x.createImageData(w,h),ys=new Float32Array(w*h);
  for(let j=0;j<h;j++)for(let i=0;i<w;i++)ys[j*w+i]=height(EXT.x0+i*step,EXT.z0+j*step).h;
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=j*w+i,y=ys[k],dx=ys[j*w+min(i+1,w-1)]-ys[j*w+max(i-1,0)],dz=ys[min(j+1,h-1)*w+i]-ys[max(j-1,0)*w+i],
-   light=max(.45,min(1.25,1+(dx+dz)/110)),t=max(0,min(1,(y-40)/340));
+   light=max(.45,min(1.25,1+(dx+dz)/110)),t=max(0,min(1,(y-90)/750));
   // green valleys, brown ridges, snow on the summits
-  let r=58+t*92,gr=92+t*28,b=52+t*40;if(y>430){const s=min(1,(y-430)/170);r+=(196-r)*s;gr+=(202-gr)*s;b+=(212-b)*s}
+  let r=58+t*92,gr=92+t*28,b=52+t*40;if(y>900){const s=min(1,(y-900)/260);r+=(196-r)*s;gr+=(202-gr)*s;b+=(212-b)*s}
   img.data.set([r*light,gr*light,b*light,255],k*4)}
  x.putImageData(img,0,0);g.drawImage(c,0,0,w*step*SC,h*step*SC)}
 function line(g,pts,width,color,close){g.strokeStyle=color;g.lineWidth=width;g.lineJoin=g.lineCap='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p[0]),Z(p[1])):g.moveTo(X(p[0]),Z(p[1])));if(close)g.closePath();g.stroke()}
-function roads(g){const loop=[];for(let i=0;i<P.length;i+=8)loop.push([P[i].x,P[i].z]);line(g,loop,7,'#1b1f26',true);line(g,loop,3.6,'#f2f2f2',true)}
-const DIST={downtown:'#6b7385',commercial:'#8a7b6a',residential:'#8b8578',industrial:'#6d6a66',park:'#4f7a3d'};
-function city(g){const grid=City.grid();if(!grid)return;cityDone=true;const {x0,z0,cs,n}=grid,size=n*cs+14;
- for(const l of City.links){line(g,l.pts,8,'#1b1f26');line(g,l.pts,4,'#ffd166')}
- g.fillStyle='#2b2f36';g.fillRect(X(x0),Z(z0),size*SC,size*SC);
- for(let i=0;i<n;i++)for(let j=0;j<n;j++){g.fillStyle=DIST[grid.districts[i+'_'+j]]||'#888';g.fillRect(X(x0+i*cs+14),Z(z0+j*cs+14),(cs-14)*SC,(cs-14)*SC)}
+function roads(g){const loop=[];for(let i=0;i<P.length;i+=8)loop.push([P[i].x,P[i].z]);line(g,loop,15,'#1b1f26',true);line(g,loop,9,'#f2f2f2',true)}
+const DIST={downtown:'#6b7385',commercial:'#8a7b6a',residential:'#8b8578',industrial:'#6d6a66',park:'#4f7a3d',country:'#5f7748'};
+function city(g){const grid=City.grid();if(!grid)return;cityDone=true;const {x0,z0,cs}=grid,cells=Object.entries(grid.districts).map(([k,d])=>[...k.split('_').map(Number),d]);
+ for(const l of City.links){line(g,l.pts,l.kind=='country'?13:11,'#1b1f26');line(g,l.pts,l.kind=='country'?8:6,l.kind=='country'?'#ffd166':'#f3b7a0')}
+ g.fillStyle='#2b2f36';for(const [i,j] of cells)g.fillRect(X(x0+i*cs),Z(z0+j*cs),(cs+14)*SC+.5,(cs+14)*SC+.5);
+ for(const [i,j,d] of cells){g.fillStyle=DIST[d]||'#888';g.fillRect(X(x0+i*cs+14),Z(z0+j*cs+14),(cs-14)*SC,(cs-14)*SC)}
  // building footprints, from the city's skyline list
  g.fillStyle='#e7e3da';for(const b of City.footprints())g.fillRect(X(b[0]),Z(b[1]),(b[2]-b[0])*SC,(b[3]-b[1])*SC)}
 function build(){base=document.createElement('canvas');base.width=W;base.height=H;const g=base.getContext('2d');terrain(g);roads(g);city(g)}
@@ -40,15 +40,16 @@ function fitScale(){return min(view.width/(EXT.x1-EXT.x0),view.height/(EXT.z1-EX
 function paintFull(){if(!base)return;const r=view.getBoundingClientRect(),d=min(devicePixelRatio,2);if(view.width!=Math.round(r.width*d)||view.height!=Math.round(r.height*d)){view.width=Math.round(r.width*d);view.height=Math.round(r.height*d)}
  const g=view.getContext('2d'),w=view.width,h=view.height,k=fitScale()*zoom;paint(g,w,h,cx,cz,k,3*d);
  const grid=City.grid(),F=13*d;
- if(grid){const mid=grid.x0+grid.n*grid.cs/2;label(g,'CITY',mid,grid.z0-120,k,w,h,F*1.4);
-  if(zoom>2){const seen={downtown:[3,3],commercial:[6,2],residential:[1,1],industrial:[7,6],park:[2,4]};
-   for(const [name,[i,j]] of Object.entries(seen))label(g,name.toUpperCase(),grid.x0+(i+.5)*grid.cs,grid.z0+(j+.5)*grid.cs,k,w,h,F)}}
+ if(grid){label(g,'CITY',grid.x0+14*grid.cs,grid.z0+1.2*grid.cs,k,w,h,F*1.4);
+  if(zoom>1.9){const seen={downtown:[13,13],commercial:[7,21],residential:[7,8],industrial:[20,20]};
+   for(const [name,[i,j]] of Object.entries(seen))label(g,name.toUpperCase(),grid.x0+(i+.5)*grid.cs,grid.z0+(j+.5)*grid.cs,k,w,h,F)}
+  if(zoom>1.4)for(const l of City.links){const p=l.pts[l.pts.length>>1];label(g,l.name,p[0],p[1],k,w,h,F*.85)}}
  label(g,'MOUNTAINS',0,0,k,w,h,F*1.4);label(g,'Ridge Loop road',0,-4150,k,w,h,F);
  for(const c of cars)if(c.label)label(g,c.label,c.x,c.z-9*d/k,k,w,h,F);
  label(g,'N',cx,cz-(h/2-22*d)/k,k,w,h,F*1.2)}
 function centre(){if(me){cx=me.x;cz=me.z}}
 api.init=(road,heightFn)=>{P=road;height=heightFn;
- mini=el('canvas','position:fixed;right:16px;top:16px;width:190px;height:190px;border-radius:50%;border:2px solid #fff8;background:#26331f;cursor:pointer;box-shadow:0 2px 10px #0008');mini.width=mini.height=380;mini.title='Open the map (M)';mini.onclick=()=>act('map');
+ mini=el('canvas','position:fixed;z-index:2;border-radius:50%;cursor:pointer');mini.title='Open the map (M)';mini.onclick=()=>act('map');
  full=el('div','position:fixed;inset:0;display:none;flex-direction:column;background:#0f1722;z-index:6');
  const bar=el('div','display:flex;gap:8px;align-items:center;padding:8px 12px;flex-wrap:wrap',full);
  el('b','margin-right:auto',bar).textContent='Map';
@@ -56,7 +57,7 @@ api.init=(road,heightFn)=>{P=road;height=heightFn;
  button('Zoom in',()=>zoom=min(12,zoom*1.6));button('Zoom out',()=>zoom=max(1,zoom/1.6));button('My position',()=>{centre();zoom=max(zoom,4)});button('Whole map',()=>{zoom=1;cx=(EXT.x0+EXT.x1)/2;cz=(EXT.z0+EXT.z1)/2});
  const close=el('button','font-size:14px;padding:6px 14px',bar);close.textContent='Close';close.onclick=()=>act('go');
  view=el('canvas','flex:1;min-height:0;width:100%;touch-action:none;cursor:grab',full);
- el('div','padding:6px 12px;opacity:.75',full).textContent='Orange arrow: you · blue dots: traffic · pink: other players · yellow: roads into the city · drag to move, scroll to zoom';
+ el('div','padding:6px 12px;opacity:.75',full).textContent='Orange arrow: you · blue dots: traffic · pink: other players · yellow: country roads · pink lines: mountain passes · drag to move, scroll to zoom';
  view.onpointerdown=e=>{drag=[e.clientX,e.clientY];view.setPointerCapture(e.pointerId)};
  view.onpointerup=view.onpointercancel=()=>drag=null;
  view.onpointermove=e=>{if(!drag)return;const k=fitScale()*zoom/min(devicePixelRatio,2);cx-=(e.clientX-drag[0])/k;cz-=(e.clientY-drag[1])/k;drag=[e.clientX,e.clientY];paintFull()};
@@ -67,6 +68,23 @@ api.show=on=>{if(on===open)return;open=on;full.style.display=on?'flex':'none';mi
 api.draw=(S,traffic,now)=>{me=S;cars=traffic;if(now-last<66)return;last=now;if(open){if(Net.online&&now-live>250){live=now;paintFull()}return}
  if(!base){if(!City.grid()||now<1500)return;build()}
  if(!cityDone&&City.grid())city(base.getContext('2d'));
- const g=mini.getContext('2d');paint(g,380,380,S.x,S.z,.55,4.5);
- g.fillStyle='#fff';g.font='600 26px system-ui';g.textAlign='center';g.fillText('N',190,30)};
+ paintMini(S)};
+// placed and sized by the HUD
+api.size=k=>{const w=Math.round(200*k),d=min(devicePixelRatio||1,2);mini.style.cssText+=`;width:${w}px;height:${w}px;left:calc(${22*k}px + env(safe-area-inset-left));bottom:calc(${48*k}px + env(safe-area-inset-bottom))`;mini.width=mini.height=Math.round(w*d)};
+function paintMini(S){const g=mini.getContext('2d'),w=mini.width,R=w/2,rim=w*.035,r=R-rim,cy=w*.6,k=w/(380+min(abs(S.vx),70)*5),turn=S.yaw-PI;   // shows further ahead at speed
+ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,w);g.save();g.beginPath();g.arc(R,R,r,0,7);g.clip();g.fillStyle='#0a0d12d9';g.fillRect(0,0,w,w);
+ g.translate(R,cy);g.rotate(turn);g.scale(k,k);g.translate(-S.x,-S.z);
+ g.globalAlpha=.4;g.drawImage(base,EXT.x0,EXT.z0,W/SC,H/SC);g.globalAlpha=1;g.lineJoin=g.lineCap='round';
+ const path=(pts,wide,color)=>{g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.lineWidth=wide;g.strokeStyle=color;g.stroke()};
+ const near=[];for(let i=-150;i<=150;i+=3){const p=P[(S.i+i+P.length)%P.length];near.push([p.x,p.z])}
+ const roads=[near],grid=City.grid();
+ for(const l of City.links){let part=[];for(let i=0;i<l.pts.length;i+=2){const p=l.pts[i];if(abs(p[0]-S.x)<650&&abs(p[1]-S.z)<650)part.push(p);else if(part.length){roads.push(part);part=[]}}if(part.length)roads.push(part)}
+ if(grid&&City.distance(S.x,S.z)<600){const a=Math.floor((S.x-grid.x0)/grid.cs),b=Math.floor((S.z-grid.z0)/grid.cs),X1=i=>grid.x0+7+i*grid.cs,Z1=j=>grid.z0+7+j*grid.cs;
+  for(let i=a-5;i<=a+5;i++)for(let j=b-5;j<=b+5;j++){if(grid.has(i,j)||grid.has(i,j-1))roads.push([[X1(i),Z1(j)],[X1(i+1),Z1(j)]]);if(grid.has(i,j)||grid.has(i-1,j))roads.push([[X1(i),Z1(j)],[X1(i),Z1(j+1)]])}}
+ for(const p of roads)path(p,17,'#0a0d12');for(const p of roads)path(p,11,'#e9edf2');
+ for(const c of cars){if(hypot(c.x-S.x,c.z-S.z)>420)continue;g.fillStyle=c.label?'#ff5fa2':'#38bdf8';g.strokeStyle='#0a0d12';g.lineWidth=2/k;g.beginPath();g.arc(c.x,c.z,w*(c.label?.03:.019)/k,0,7);g.stroke();g.fill()}
+ g.restore();
+ g.strokeStyle='#fffb';g.lineWidth=w*.012;g.beginPath();g.arc(R,R,r,0,7);g.stroke();
+ g.save();g.translate(R,cy);g.fillStyle='#ffc52e';g.strokeStyle='#0a0d12';g.lineWidth=w*.014;g.lineJoin='round';const a=w*.06;g.beginPath();g.moveTo(0,-a);g.lineTo(a*.72,a*.8);g.lineTo(0,a*.4);g.lineTo(-a*.72,a*.8);g.closePath();g.stroke();g.fill();g.restore();
+ const nx=R+sin(turn)*r,ny=R-cos(turn)*r;g.fillStyle='#fff';g.beginPath();g.arc(nx,ny,rim,0,7);g.fill();g.fillStyle='#14161a';g.font='700 '+rim*1.5+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('N',nx,ny+rim*.08)}
 return api})();

@@ -42,25 +42,30 @@ Server settings are listed in `server/.env.example`. Tests: `npm test` in `serve
 | File | What it does |
 |---|---|
 | `index.html` | World, driving physics, menus |
-| `cars.js`, `cars/` | 22 cars; `cars/cars.json` holds names, top speeds and 0-60 times |
-| `traffic.js` | Mountain and city traffic, traffic lights |
+| `cars.js`, `cars/` | 24 cars; `cars/cars.json` holds names, top speeds and 0-60 times |
+| `world.js` | Shape of the land and the main mountain road |
+| `sky.js` | Clock, weather, sky, rain and snow, wet roads, all lamps |
+| `traffic.js` | Mountain, country and city traffic, traffic lights |
 | `map.js` | Minimap and full map |
+| `hud.js` | Rev counter, session/player panel, callouts |
 | `net.js` | All multiplayer code: connection, other cars, name tags, lobby |
 | `config.js`, `build-config.mjs`, `vercel.json` | Server address, filled in from `MULTIPLAYER_URL` when Vercel builds |
 | `vendor/colyseus.js` | Colyseus browser library, loaded only when someone goes online |
 | `city/city.js` | City loading and unloading, drawing, collisions |
-| `city/map.json`, `city/registry.json`, `city/chunks/` | City layout (written by `gen.py`) |
-| `gen.py` | Rebuilds the city layout; it overwrites hand edits to those JSON files |
+| `city/map.json`, `city/registry.json`, `city/chunks.json` | City, road and house layout (written by the two scripts below) |
+| `gen.py`, `roads.mjs`, `far.json` | Rebuild the layout; they overwrite hand edits to those JSON files |
 
 ## Tuning
 - A car's top speed: change `mph` in `cars/cars.json` (folder version only).
-- Traffic amount: `HILL` and `CITY` in `traffic.js`.
+- Traffic amount: `BUSY` and `BASE` (city), `RURAL` and `ALPINE` (open roads) in `traffic.js`.
+- Length of a day: `DAY`, `RISE` and `SET` in `sky.js`. Rain chance: `type` in `sky.js`.
+- Detail of nearby buildings: `BUDGET` in `city/city.js`.
 - Airtime: the `9.81*1.25` in `step()` in `index.html`.
 
 ## Add buildings
 1. Put the `.glb` in `city/assets`. Keep it low-poly: far away it is drawn in full.
 2. Add a line to `EXTRA` in `gen.py`.
-3. Run `python3 gen.py` in `web/`.
+3. Run `python3 gen.py && node roads.mjs` in `web/`.
 
 ## Not done or not tested
 - Hyundai Kona Limited is not in the game: its file was not attached.
