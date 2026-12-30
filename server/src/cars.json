@@ -1,26 +1,362 @@
 {
- "cayman": 177,
- "bentley": 208,
- "p1": 217,
- "countach": 221,
- "supra": 155,
- "huayra": 230,
- "fxx": 196,
- "sf90": 211,
- "elantra": 155,
- "civic": 169,
- "camry": 115,
- "fortuner": 112,
- "blazer": 130,
- "a200": 140,
- "santafe": 135,
- "palisade": 129,
- "cybertruck": 112,
- "model3": 163,
- "models": 163,
- "jeep": 117,
- "pacifica": 111,
- "raptor": 113,
- "aventador": 217,
- "svt": 100
+ "chiron": {
+  "mph": 261,
+  "tier": "S",
+  "price": 1600000,
+  "race": true
+ },
+ "gemera": {
+  "mph": 249,
+  "tier": "S",
+  "price": 1400000,
+  "race": true
+ },
+ "huayra": {
+  "mph": 230,
+  "tier": "S",
+  "price": 950000,
+  "race": true
+ },
+ "countach": {
+  "mph": 221,
+  "tier": "S",
+  "price": 700000,
+  "race": true
+ },
+ "aventador": {
+  "mph": 217,
+  "tier": "S",
+  "price": 520000,
+  "race": true
+ },
+ "p1": {
+  "mph": 217,
+  "tier": "S",
+  "price": 900000,
+  "race": true
+ },
+ "fordgt": {
+  "mph": 216,
+  "tier": "S",
+  "price": 620000,
+  "race": true
+ },
+ "p918": {
+  "mph": 214,
+  "tier": "S",
+  "price": 850000,
+  "race": true
+ },
+ "sf90": {
+  "mph": 211,
+  "tier": "S",
+  "price": 560000,
+  "race": true
+ },
+ "lt765": {
+  "mph": 205,
+  "tier": "S",
+  "price": 450000,
+  "race": true
+ },
+ "fxx": {
+  "mph": 196,
+  "tier": "S",
+  "price": 650000,
+  "race": true
+ },
+ "p959": {
+  "mph": 211,
+  "tier": "A",
+  "price": 240000,
+  "race": true
+ },
+ "bentley": {
+  "mph": 208,
+  "tier": "A",
+  "price": 280000,
+  "race": true
+ },
+ "gt3rs": {
+  "mph": 184,
+  "tier": "A",
+  "price": 380000,
+  "race": true
+ },
+ "models": {
+  "mph": 163,
+  "tier": "A",
+  "price": 220000,
+  "race": true
+ },
+ "cayman": {
+  "mph": 177,
+  "tier": "B",
+  "price": 120000,
+  "race": true
+ },
+ "civic": {
+  "mph": 169,
+  "tier": "B",
+  "price": 60000,
+  "race": true
+ },
+ "model3": {
+  "mph": 163,
+  "tier": "B",
+  "price": 72000,
+  "race": true
+ },
+ "elantra": {
+  "mph": 155,
+  "tier": "B",
+  "price": 55000,
+  "race": true
+ },
+ "supra": {
+  "mph": 155,
+  "tier": "B",
+  "price": 125000,
+  "race": true
+ },
+ "brz": {
+  "mph": 143,
+  "tier": "B",
+  "price": 52000,
+  "race": true
+ },
+ "corvette": {
+  "mph": 143,
+  "tier": "B",
+  "price": 88000,
+  "race": true
+ },
+ "trx": {
+  "mph": 118,
+  "tier": "B",
+  "price": 150000,
+  "race": false
+ },
+ "raptor": {
+  "mph": 113,
+  "tier": "B",
+  "price": 130000,
+  "race": false
+ },
+ "cybertruck": {
+  "mph": 112,
+  "tier": "B",
+  "price": 95000,
+  "race": false
+ },
+ "svt": {
+  "mph": 100,
+  "tier": "B",
+  "price": 90000,
+  "race": false
+ },
+ "a200": {
+  "mph": 140,
+  "tier": "C",
+  "price": 38000,
+  "race": true
+ },
+ "santafe": {
+  "mph": 135,
+  "tier": "C",
+  "price": 35000,
+  "race": false
+ },
+ "armada": {
+  "mph": 130,
+  "tier": "C",
+  "price": 44000,
+  "race": false
+ },
+ "blazer": {
+  "mph": 130,
+  "tier": "C",
+  "price": 33000,
+  "race": false
+ },
+ "palisade": {
+  "mph": 129,
+  "tier": "C",
+  "price": 38000,
+  "race": false
+ },
+ "jetta": {
+  "mph": 127,
+  "tier": "C",
+  "price": 26000,
+  "race": true
+ },
+ "accord": {
+  "mph": 125,
+  "tier": "C",
+  "price": 31000,
+  "race": true
+ },
+ "cx5": {
+  "mph": 125,
+  "tier": "C",
+  "price": 30000,
+  "race": false
+ },
+ "crv": {
+  "mph": 124,
+  "tier": "C",
+  "price": 29000,
+  "race": false
+ },
+ "tiguan": {
+  "mph": 124,
+  "tier": "C",
+  "price": 32000,
+  "race": false
+ },
+ "cross": {
+  "mph": 121,
+  "tier": "C",
+  "price": 25000,
+  "race": false
+ },
+ "forte": {
+  "mph": 121,
+  "tier": "C",
+  "price": 24000,
+  "race": true
+ },
+ "rav4": {
+  "mph": 120,
+  "tier": "C",
+  "price": 30000,
+  "race": false
+ },
+ "corolla": {
+  "mph": 118,
+  "tier": "C",
+  "price": 22000,
+  "race": true
+ },
+ "expedition": {
+  "mph": 117,
+  "tier": "C",
+  "price": 45000,
+  "race": false
+ },
+ "jeep": {
+  "mph": 117,
+  "tier": "C",
+  "price": 46000,
+  "race": false
+ },
+ "camry": {
+  "mph": 116,
+  "tier": "C",
+  "price": 27000,
+  "race": true
+ },
+ "sportage": {
+  "mph": 115,
+  "tier": "C",
+  "price": 29000,
+  "race": false
+ },
+ "odyssey": {
+  "mph": 114,
+  "tier": "C",
+  "price": 36000,
+  "race": false
+ },
+ "frontier": {
+  "mph": 113,
+  "tier": "C",
+  "price": 32000,
+  "race": false
+ },
+ "fortuner": {
+  "mph": 112,
+  "tier": "C",
+  "price": 31000,
+  "race": false
+ },
+ "pacifica": {
+  "mph": 111,
+  "tier": "C",
+  "price": 34000,
+  "race": false
+ },
+ "kona": {
+  "mph": 107,
+  "tier": "C",
+  "price": 33000,
+  "race": false
+ },
+ "db5": {
+  "mph": 150,
+  "tier": "D",
+  "price": 34000,
+  "race": true
+ },
+ "csl": {
+  "mph": 133,
+  "tier": "D",
+  "price": 30000,
+  "race": true
+ },
+ "mazda6": {
+  "mph": 133,
+  "tier": "D",
+  "price": 16000,
+  "race": true
+ },
+ "civicsi": {
+  "mph": 130,
+  "tier": "D",
+  "price": 17000,
+  "race": true
+ },
+ "accord98": {
+  "mph": 122,
+  "tier": "D",
+  "price": 14000,
+  "race": true
+ },
+ "camaro": {
+  "mph": 120,
+  "tier": "D",
+  "price": 28000,
+  "race": true
+ },
+ "gto": {
+  "mph": 120,
+  "tier": "D",
+  "price": 26000,
+  "race": true
+ },
+ "z28": {
+  "mph": 115,
+  "tier": "D",
+  "price": 22000,
+  "race": true
+ },
+ "volvo": {
+  "mph": 110,
+  "tier": "D",
+  "price": 15000,
+  "race": true
+ },
+ "crv01": {
+  "mph": 108,
+  "tier": "D",
+  "price": 12000,
+  "race": false
+ },
+ "tacoma": {
+  "mph": 107,
+  "tier": "D",
+  "price": 13000,
+  "race": false
+ }
 }

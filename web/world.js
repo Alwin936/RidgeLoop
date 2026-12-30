@@ -28,5 +28,5 @@ function wild(x,z){const a=atan2(z,x),r=hypot(x,z),out=baseR(a)-r,c=country(x,z)
  return h+(noise(x/17,z/17)-.5)*1.6*(1-.6*c)}
 // the closest sample of the main road within about 150 m
 function nearest(x,z){let best=1e9,k=-1;const cx=floor(x/64),cz=floor(z/64);for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const l=fast.get((cx+i)*4096+cz+j);if(l)for(const n of l){const p=P[n],d=(p.x-x)*(p.x-x)+(p.z-z)*(p.z-z);if(d<best){best=d;k=n}}}return{d:k<0?999:sqrt(best),k}}
-const EXT={x0:-6000,x1:9700,z0:-5700,z1:5700};
+const EXT={x0:-6000,x1:9700,z0:-5700,z1:12500};
 return{hash,noise,fbm,N,P,SL,CV,at,cells,elev,baseR,wild,country,nearest,EXT,sm,clamp}})();

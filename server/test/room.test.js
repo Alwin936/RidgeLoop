@@ -6,7 +6,7 @@ import { Client } from '@colyseus/sdk';
 const PORT = 25670, URL = `ws://localhost:${PORT}`, wait = ms => new Promise(r => setTimeout(r, ms));
 let proc;
 before(async () => {
-  proc = spawn('node', ['src/index.js'], { env: { ...process.env, PORT, EMPTY_ROOM_SECONDS: '2', RECONNECT_SECONDS: '3', ALLOWED_ORIGINS: '' }, stdio: 'inherit' });
+  proc = spawn('node', ['src/index.js'], { env: { ...process.env, PORT, EMPTY_ROOM_SECONDS: '2', RECONNECT_SECONDS: '3', RACE_WAIT_SECONDS: '6', ALLOWED_ORIGINS: '' }, stdio: 'inherit' });
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://localhost:${PORT}/health`)).ok) return; } catch {} await wait(100); }
   throw Error('server did not start');
 });
@@ -77,4 +77,44 @@ test('an empty room can be rejoined for a while, then closes', async () => {
   const a = await join('create', 'city', { private: true }), id = a.roomId; await a.leave(); await wait(500);
   const b = await join('joinById', id, {}); assert.equal(b.roomId, id); await b.leave(); await wait(2800);
   await assert.rejects(new Client(URL).joinById(id));
+});
+
+test('traffic is streamed only between players in the same chunk, by one owner', async () => {
+  const [a, b, c] = await Promise.all(['A', 'B', 'C'].map(async (name, i) => { if (i) await wait(i * 120); return name; })).then(async n => { const a = await join('create', 'city', { name: n[0] }); return [a, await join('joinById', a.roomId, { name: n[1] }), await join('joinById', a.roomId, { name: n[2] })]; });
+  const got = { a: 0, b: 0, c: 0 }, share = {};
+  for (const [k, r] of Object.entries({ a, b, c })) { r.onMessage('c', u => { got[k] += u.length; }); r.onMessage('share', g => { share[k] = g; }); }
+  a.sendBytes('m', move({ x: 5200, z: 100, t: 1 })); await wait(600);
+  a.sendBytes('c', new Uint8Array(50)); await wait(200); assert.deepEqual(got, { a: 0, b: 0, c: 0 }); assert.equal(share.a, undefined);
+  b.sendBytes('m', move({ x: 5300, z: 200, t: 1 })); c.sendBytes('m', move({ x: 8000, z: 200, t: 1 }));
+  assert.ok(await until(() => share.a && share.b)); assert.equal(share.a.owner, a.sessionId); assert.equal(share.b.owner, a.sessionId); assert.equal(share.c, undefined);
+  a.sendBytes('c', new Uint8Array(3000)); b.sendBytes('c', new Uint8Array(70)); await wait(200); assert.deepEqual(got, { a: 0, b: 3000, c: 0 });
+  // the owner drives away: nobody shares, nothing is passed on
+  a.sendBytes('m', move({ x: 7000, z: 200, t: 2, flags: 16 })); assert.ok(await until(() => share.a === null && share.b === null));
+  a.sendBytes('c', new Uint8Array(40)); await wait(150); assert.equal(got.b, 3000);
+  await Promise.all([a, b, c].map(r => r.leave()));
+});
+
+test('a race takes players from different rooms, counts checkpoints and sends everyone back', { timeout: 200000 }, async () => {
+  const tracks = JSON.parse(await (await import('node:fs/promises')).readFile('src/tracks.json')), T = tracks.find(t => t.id === 'heritage');
+  const a = await join('create', 'city', { name: 'Ann', car: 'camry' }), b = await join('create', 'city', { name: 'Bo', car: 'p1' }), asked = [];
+  b.onMessage('race', o => asked.push(o)); a.onMessage('race', () => {});
+  a.sendBytes('m', move({ x: 100, t: 1 })); a.send('away', true);
+  const ra = await join('create', 'race', { name: 'Ann', car: 'camry', tier: 'S', track: 'heritage', laps: 1, field: 4, level: 9 });
+  assert.ok(await until(() => asked.length)); assert.equal(asked[0].by, 'Ann'); assert.equal(asked[0].id, ra.roomId); assert.equal(asked[0].laps, 2);
+  assert.equal((await (await fetch(`http://localhost:${PORT}/races`)).json()).length, 1); assert.equal((await rooms()).some(r => r.code === ra.roomId), false);
+  const rb = await join('joinById', asked[0].id, { name: 'Bo', car: 'chiron' }), bots = [], paid = []; rb.onMessage('paid', m => paid.push(m)); ra.onMessage('paid', m => paid.push(m)); rb.onMessage('b', u => bots.push(u.length)); rb.onMessage('bots', l => bots.push(l));
+  assert.ok(await until(() => ra.state.players.size === 2)); assert.equal(me(rb).car, 'chiron'); assert.notEqual(me(ra).car, 'camry'); assert.equal(ra.state.level, 3);
+  rb.send('go'); await wait(200); assert.equal(ra.state.phase, 'open'); ra.send('go'); assert.ok(await until(() => ra.state.phase === 'count'));
+  await assert.rejects(new Client(URL).joinById(ra.roomId, {}));
+  ra.send('bots', [{ i: 2, name: 'Vega', car: 'chiron' }]); rb.send('bots', [{ i: 3, name: 'Cheat', car: 'chiron' }]); ra.sendBytes('b', new Uint8Array(18));
+  assert.ok(await until(() => bots.length === 2)); assert.equal(bots[0][0].name, 'Vega');
+  // both drive round the checkpoints at 125 m/s (a Chiron may do 142); one skips half the lap and must not finish
+  const P = [...T.gates, ...T.gates], at = d => { let k = 0; for (;;) { const p = P[k % P.length], q = P[(k + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d <= l) return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; d -= l; k++; } };
+  assert.ok(await until(() => ra.state.phase === 'race', 9000)); const t0 = Date.now(); let t = 1; rb.sendBytes('m', move({ x: T.gates[0][0], z: T.gates[0][1] - 9, t: 1 })); ra.sendBytes('m', move({ x: T.gates[0][0], z: T.gates[0][1], t: 1 }));
+  ra.sendBytes('m', move({ x: T.gates[70][0], z: T.gates[70][1], t: 2, flags: 16 }));
+  while (!me(rb).time && Date.now() - t0 < 150000) { const p = at((Date.now() - t0) / 1000 * 125); rb.sendBytes('m', move({ x: p[0], z: p[1], t: ++t, fix: me(rb).fix })); await wait(45); }
+  assert.ok(me(rb).time > 118000 && me(rb).time < 135000, 'time ' + JSON.stringify([me(rb).time, me(rb).gate, me(rb).fix, rb.state.phase, me(rb).x, me(rb).z])); assert.equal(me(rb).fix, 0); assert.ok(me(ra).gate < 5); assert.equal(me(ra).time, 0);
+  ra.send('botdone', { i: 2, time: 90000 }); assert.ok(await until(() => rb.state.results.includes('Vega'))); const res = JSON.parse(rb.state.results); assert.deepEqual(res.map(r => r.name), ['Vega', 'Bo']);
+  assert.deepEqual(paid.map(p => p.place), [1]); assert.ok(paid[0].coins > 30000);                                              // only the finisher is paid
+  await ra.leave(); await rb.leave(); a.send('away', false); assert.ok(await until(() => me(a).away === false)); assert.equal(me(a).x, 100); await a.leave(); await b.leave();
 });

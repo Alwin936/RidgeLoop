@@ -5,6 +5,8 @@ const OUT=fs.existsSync('site/city')?'site/':'./';
 const W=vm.runInNewContext(fs.readFileSync(OUT+'world.js','utf8')+';World'),{P,N,wild,nearest,EXT,sm}=W,{hypot,abs,min,max,floor,PI,cos,sin,atan2,sqrt}=Math;
 const plan=JSON.parse(fs.readFileSync('plan.json')),[X0,Z0]=plan.origin,CS=plan.chunk,Y=plan.y,D=plan.districts,has=(i,j)=>!!D[i+'_'+j];
 const cityD=(x,z)=>{let b=1e9;const ci=floor((x-X0)/CS),cj=floor((z-Z0)/CS);for(let i=ci-3;i<=ci+3;i++)for(let j=cj-3;j<=cj+3;j++)if(has(i,j)){const ax=X0+i*CS,az=Z0+j*CS;b=min(b,hypot(max(ax-x,0,x-ax-CS-14),max(az-z,0,z-az-CS-14)))}return b};
+// race circuits: other roads keep clear of them, and a short access road reaches each one beside its start line
+const TRACKS=JSON.parse(fs.readFileSync(OUT+'race/tracks.json'));
 const DIR=[[1,0],[0,1],[-1,0],[0,-1]];
 // a street that can be carried on out of town from a junction at the edge
 const usedStub=new Set();
@@ -31,6 +33,10 @@ function route(A,B,limit){const [ai,aj]=cell(A[0],A[1]),[bi,bj]=cell(B[0],B[1]),
   ST.forEach(([a,b,l,h],m)=>{const t=abs(atan2(sin(h-ST[k][3]),cos(h-ST[k][3])));if(t>.95)return;const x=i+a,z=j+b;if(x<0||z<0||x>=GW||z>=GH||!open(x,z))return;const g=abs(gy[z*GW+x]-gy[c])/l,e=(z*GW+x)*ST.length+m,over=max(0,g-limit*.8)/limit;
    const v=cost[s]+l*(1+g*3+over*over*160+over*6)+t*t*90;if(v<cost[e]-.01){cost[e]=v;from[e]=s;push(v+hypot(px(x)-B[0],pz(z)-B[1]),e)}})}
  return null}
+for(const t of TRACKS)for(const q of t.pts){const [i,j]=cell(q[0],q[1]);for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)if(hypot(a,b)<2.3)base[(j+b)*GW+i+a]=1}
+// the track's edge near its start (sample k), on the side away from the infield
+const paddock=(id,k)=>{const t=TRACKS.find(t=>t.id==id),n=t.pts.length,p=t.pts[(k+n)%n],a=t.pts[(k-1+n)%n],b=t.pts[(k+1+n)%n],l=hypot(b[0]-a[0],b[1]-a[1]),nx=(b[1]-a[1])/l,nz=-(b[0]-a[0])/l;let area=0;t.pts.forEach((q,i)=>{const r=t.pts[(i+1)%n];area+=q[0]*r[1]-r[0]*q[1]});const s=area>0?1:-1,o=t.w/2+.2;   // outward normal
+ return{free:1,track:id,x:p[0]+nx*s*o,z:p[1]+nz*s*o,dx:nx*s,dz:nz*s,y:p[2]+s*o*p[3],flat:18}};
 let block;
 function build(name,kind,A,B,via=[],limit=.1){block=base.slice();
  for(const r of roads)for(const q of r.pts){const [i,j]=cell(q[0],q[1]);for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)if(hypot(a,b)<2.5){const c=(j+b)*GW+i+a;if(c>=0&&c<block.length)block[c]=1}}
@@ -56,7 +62,7 @@ function build(name,kind,A,B,via=[],limit=.1){block=base.slice();
  let g=0,R=1e9,cut=0;for(let i=1;i<y.length-1;i++){g=max(g,abs(y[i+1]-y[i])/(s[i+1]-s[i]));const h1=atan2(pts[i][1]-pts[i-1][1],pts[i][0]-pts[i-1][0]),h2=atan2(pts[i+1][1]-pts[i][1],pts[i+1][0]-pts[i][0]),t=abs(atan2(sin(h2-h1),cos(h2-h1)));if(t>1e-4)R=min(R,(s[i+1]-s[i])/t);cut=max(cut,abs(y[i]-wild(pts[i][0],pts[i][1])))}
  // places where another stretch of road runs close by at a very different height
  let clash=0;for(let i=8;i<pts.length-8;i+=2){const test=(x,z,h)=>{const d=hypot(x-pts[i][0],z-pts[i][1]);if(d<170&&abs(h-y[i])>max(1.5,(d-26)*.75))clash++};for(let k=0;k<pts.length;k+=2)if(abs(k-i)*6>90)test(pts[k][0],pts[k][1],y[k]);for(const r of roads)for(let k=0;k<r.pts.length;k+=2)if(hypot(r.pts[k][0]-pts[0][0],r.pts[k][1]-pts[0][1])>90&&hypot(r.pts[k][0]-pts.at(-1)[0],r.pts[k][1]-pts.at(-1)[1])>90)test(...r.pts[k])}
- const strip=E=>E.city?{city:E.city}:E.road!==undefined?{road:E.road,at:E.at,d:[E.dx,E.dz].map(v=>+v.toFixed(4))}:{main:E.main,d:[E.dx,E.dz].map(v=>+v.toFixed(4))};
+ const strip=E=>E.free?{free:1,...(E.track?{track:E.track}:{}),d:[E.dx,E.dz].map(v=>+v.toFixed(4))}:E.city?{city:E.city}:E.road!==undefined?{road:E.road,at:E.at,d:[E.dx,E.dz].map(v=>+v.toFixed(4))}:{main:E.main,d:[E.dx,E.dz].map(v=>+v.toFixed(4))};
  roads.push({name,kind,cut:cut+clash*3,a:strip(A),b:strip(B),pts:pts.map((p,i)=>[+p[0].toFixed(1),+p[1].toFixed(1),+y[i].toFixed(2)])});
  console.log(name.padEnd(18),kind,(L/1000).toFixed(2)+' km','height',min(...y).toFixed(0),'-',max(...y).toFixed(0),'steepest',(g*100).toFixed(0)+'%','tightest bend',R.toFixed(0)+' m','deepest cut',cut.toFixed(0)+' m','clashes',clash);return roads.length-1}
 const r0=build('City Road','country',loop(-.06,1),stub(2,-300));
@@ -74,15 +80,29 @@ const r8=build('Eagle Pass','mountain',loop(-1.0,-1),loop(-2.25,-1),[],.12);
 const r9=build('Raven Pass','mountain',loop(1.15,-1),loop(2.6,-1),[],.12);
 const r10=best('Summit Road','mountain',[[.25,.3],[.3,.6],[.45,.45],[.55,.7],[.7,.75],[.8,.55],[.15,.2]].flatMap(([a,b])=>sides(r8,a,r9,b)),[],.12);
 const r11=build('Back Valley','mountain',loop(2.95,1),loop(-2.75,1),[],.12);
+// the raceway: one road from town past the three northern circuits, one south to the other two, and a spur to each start line
+const end=(x,z,dx,dz)=>({free:1,x,z,dx,dz,y:wild(x,z),flat:30});
+const r12=best('Raceway Road','country',[1,-1].flatMap(s=>[.4,.55].map(f=>[tee(r7,f,s),end(-1100,7000,1,0)])),[[5000,6500],[2600,6850]],.12);
+const road=(n,x,z)=>{const q=roads[n].pts;let b=1e9,k=0;q.forEach((p,i)=>{const d=hypot(p[0]-x,p[1]-z);if(d<b){b=d;k=i}});return[k/q.length,b]};
+// a spur joins its circuit wherever a fairly straight stretch comes closest to the road
+const pick=(name,id,from)=>{const t=TRACKS.find(t=>t.id==id),n=t.pts.length,c=[];for(let k=40;k<n-40;k+=5){let a=1;const [p,q,r]=[-12,0,12].map(o=>t.pts[(k+o+n)%n]),h1=atan2(q[1]-p[1],q[0]-p[0]),h2=atan2(r[1]-q[1],r[0]-q[0]);if(abs(atan2(sin(h2-h1),cos(h2-h1)))>.25)continue;const P0=paddock(id,k),[f,d]=road(from,P0.x+P0.dx*150,P0.z+P0.dz*150);c.push([d+abs(P0.y-wild(P0.x,P0.z))*12,k,P0,f])}
+ c.sort((a,b)=>a[0]-b[0]);const tr=[];for(const e of c)if(tr.length<4&&tr.every(o=>abs(o[1]-e[1])>25))tr.push(e);let b=null;
+ for(const [,k,P0,f] of tr)for(const s of[1,-1]){if(f<.02||f>.98)continue;const m=build(name,'spur',P0,tee(from,f,s),[],.09);if(m===null)continue;const r=roads.pop();r.a.k=k;if(!b||r.cut*4+r.pts.length*.6<b.cut*4+b.pts.length*.6)b=r}
+ if(!b){console.log('NO SPUR',name);return null}roads.push(b);console.log('   kept',name,(b.pts.length*6)+' m');return roads.length-1};
+const r13=best('Basin Road','country',[1,-1].flatMap(s=>[4300,5000].map(x=>[tee(r12,road(r12,x,6700)[0],s),end(-1300,10000,1,0)])),[[4500,9000],[2400,9900]],.125);
+const r14=best('Brook Lane','country',[1,-1].map(s=>[tee(r13,road(r13,4700,9000)[0],s),end(7300,11450,-1,0)]),[[5700,9700],[5800,11200]],.09);
+pick('Willow Vale Circuit','heritage',r12);pick('Timberline Circuit','timber',r12);pick('Highland GP Circuit','highland',r12);
+pick('Silver Basin Circuit','basin',r13);pick('Meadowbrook Circuit','meadow',r14);
+{for(const t of TRACKS)for(const r of roads){if(r.kind=='spur')continue;let m=1e9;for(const q of t.pts)for(const p of r.pts)m=min(m,hypot(p[0]-q[0],p[1]-q[1]));if(m<40)console.log('ROAD TOO CLOSE',r.name,t.name,m.toFixed(0))}}
 /* ---------- houses along the way ---------- */
 let seed=5;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
-const houses=[],near=(x,z)=>{let b=1e9;for(const r of roads)for(const q of r.pts)b=min(b,hypot(q[0]-x,q[1]-z));return min(b,nearest(x,z).d)};
+const houses=[],near=(x,z)=>{let b=1e9;for(const r of roads)for(const q of r.pts)b=min(b,hypot(q[0]-x,q[1]-z));for(const t of TRACKS)for(const q of t.pts)b=min(b,hypot(q[0]-x,q[1]-z)-20);return min(b,nearest(x,z).d)};
 const TINT=['#ffffff','#ffd9c4','#d3e2f7','#dbeed2','#f3e3e3','#e6e6e6','#ffb9a0'];
 function line(pts,step,villa){let next=160+rnd()*step;let s=0;for(let i=1;i<pts.length-1;i++){s+=hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);if(s<next)continue;next=s+step*(.4+rnd()*1.2);
   for(const side of rnd()<.5?[1,-1]:[-1,1]){const a=pts[i-1],b=pts[i+1],l=hypot(b[0]-a[0],b[1]-a[1]),tx=(b[0]-a[0])/l,tz=(b[1]-a[1])/l,o=25+rnd()*7,x=pts[i][0]+side*tz*o,z=pts[i][1]-side*tx*o;
    if(near(x,z)<o-1.5||cityD(x,z)<45||houses.some(h=>hypot(h[1]-x,h[2]-z)<34))continue;
    houses.push([rnd()<villa?'villa':'village',+x.toFixed(1),+z.toFixed(1),+(pts[i][2]-.55).toFixed(2),Math.round(atan2(-side*tz,side*tx)*180/PI),+(.95+rnd()*.15).toFixed(2),TINT[floor(rnd()*TINT.length)]]);if(rnd()<.75)break}}}
-for(const r of roads)line(r.pts,r.kind=='country'?105:700,r.kind=='country'?.12:0);
+for(const r of roads)if(r.kind!='spur')line(r.pts,r.kind=='country'?105:700,r.kind=='country'?.12:0);
 const main=P.filter((_,i)=>i%2==0).map(p=>[p.x,p.z,p.y]);line(main,900,0);
 console.log(roads.length,'roads',(roads.reduce((s,r)=>s+r.pts.length*6,0)/1000).toFixed(1),'km,',houses.length,'houses');
 fs.writeFileSync(OUT+'city/map.json',JSON.stringify({...plan,roads:roads.map(({cut,...r})=>r),houses}));console.log((fs.statSync(OUT+'city/map.json').size/1000|0)+' kB');

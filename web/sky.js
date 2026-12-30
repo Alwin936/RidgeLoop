@@ -24,16 +24,19 @@ function forecast(){const t=Traffic.clock,d=floor(t/DAY),h=t%DAY/HOUR,now=type(d
  Object.assign(api,{day:d,hour:h,kind:now,cover:cl(c,0,1),rain,flurry,wet,snowLine:760-snowy*330})}
 
 /* ---------- textures ---------- */
-function noiseTex(){const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d'),d=g.createImageData(n,n),lat=new Float32Array(n*n).map(()=>random());
+function noiseTex(){const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d'),d=g.createImageData(n,n),lat=new Float32Array(n*n);{let s=20261;for(let i=0;i<n*n;i++){s=(s*16807)%2147483647;lat[i]=s/2147483647}}      // the same for everyone: rock lies in the same places
  const at=(x,y,s)=>{const f=n/s,X=x/f,Y=y/f,i=floor(X),j=floor(Y);let a=X-i,b=Y-j;a*=a*(3-2*a);b*=b*(3-2*b);const q=(i,j)=>lat[((j+s)%s)*n+(i+s)%s+s*7];return(q(i,j)*(1-a)+q(i+1,j)*a)*(1-b)+(q(i,j+1)*(1-a)+q(i+1,j+1)*a)*b};
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const v=(at(x,y,8)*.5+at(x,y,16)*.26+at(x,y,32)*.14+at(x,y,64)*.1),w=at(y,x,16)*.6+at(y,x,48)*.4;d.data.set([255*cl((v-.5)*1.7+.5,0,1),255*w,255*lat[y*n+x],255],(y*n+x)*4)}
- g.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
+ g.putImageData(d,0,0);
+ // the first channel as the shaders see it
+ api.noise=(u,v)=>{const X=(u-floor(u))*n-.5,Y=(1-(v-floor(v)))*n-.5,i=floor(X),j=floor(Y),a=X-i,b=Y-j,q=(i,j)=>d.data[(((j+n)%n)*n+(i+n)%n)*4];return((q(i,j)*(1-a)+q(i+1,j)*a)*(1-b)+(q(i,j+1)*(1-a)+q(i+1,j+1)*a)*b)/255};
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
 
 /* ---------- the dome ---------- */
 const SKY=`uniform vec3 uZen,uHor,uGlow,uSunDir;
 vec3 skyBase(vec3 d){float h=max(d.y,0.);vec3 c=mix(uHor,uZen,pow(h,.52));float s=max(dot(d,uSunDir),0.);return c+uGlow*(pow(s,5.)*.35+pow(s,40.)*.45)*(1.-h*.4);}
 `;
-let dome,sun,hemi,scene,ren,rainM,snowM,rain,snow,glow,pools,lamp;
+let dome,sun,hemi,scene,ren,rainM,snowM,rain,snow;
 function makeDome(){const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthTest:false,depthWrite:false,fog:false,uniforms:Object.assign({uCover:u(0),uLit:u(col(0xffffff)),uShade:u(col(0x888888)),uSunCol:u(col(0xffffff)),uMoonDir:u(v3(0,-1,0)),uStars:u(0)},U),
  vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}',
  fragmentShader:SKY+`uniform sampler2D uNoise;uniform float uTime,uCover,uStars;uniform vec3 uLit,uShade,uSunCol,uMoonDir;varying vec3 d;
@@ -73,8 +76,8 @@ function light(){const h=api.hour,a=PI*(h-RISE)/(SET-RISE),day=h>RISE&&h<SET,b=P
  hemi.color.copy(U.uZen.value).lerp(U.uHor.value,.5).lerp(tmp.set(0xffffff),.35*bright);hemi.groundColor.set(0x5a5040).lerp(tmp.set(0x10131c),1-bright);hemi.intensity=mix(.95,.6,bright)*(1+.3*g);
  U.uTint.value.setScalar(mix(.12,1,bright)*(1-.3*g)).multiply(tmp.set(0xffffff).lerp(K(SUNC,cl(h,RISE,SET)),dusk*.5)).lerp(tmp.setRGB(.05,.07,.11),1-bright);
  // haze takes the colour of the horizon
- const high=sm(380,500,api.alt),wetAir=max(api.rain*(1-high),api.flurry*high*1.5);
- scene.fog.color.copy(U.uHor.value).lerp(U.uZen.value,.12);scene.fog.density=mix(.00012,.00021,c)+wetAir*.00075;scene.background=scene.fog.color;
+ const high=sm(380,500,api.alt),wetAir=max(api.rain*(1-high),api.flurry*high*1.5);api.fog=cl(max(api.rain*(1-high)*1.05,api.flurry*high*1.7),0,1.2);
+ scene.fog.color.copy(U.uHor.value).lerp(U.uZen.value,.12);scene.fog.density=mix(.00012,.00021,c)+wetAir*.00055;scene.background=scene.fog.color;
  ren.toneMappingExposure=mix(1.15,1,bright)}
 
 /* ---------- roads: dark and glossy when wet, puddles that mirror the sky, snow at height ---------- */
@@ -85,16 +88,20 @@ function vertex(sh){sh.vertexShader=HEAD+sh.vertexShader.replace('#include <fog_
  sp=instanceMatrix*sp;sn=mat3(instanceMatrix)*sn;
  #endif
  vSkyW=(modelMatrix*sp).xyz;vSkyN=mat3(modelMatrix)*sn;}`)}
-api.road=(m,puddles=1)=>{m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);vertex(sh);
- sh.fragmentShader=HEAD+'uniform sampler2D uNoise;uniform float uTime,uWet,uRain,uRoadSnow;'+SKY+sh.fragmentShader
+api.road=(m,puddles=1)=>{m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U,{uAsph:{value:Tex.asphalt_n}});vertex(sh);
+ sh.fragmentShader=HEAD+'uniform sampler2D uNoise,uAsph;uniform float uTime,uWet,uRain,uRoadSnow;'+SKY+sh.fragmentShader
  .replace('#include <color_fragment>',`#include <color_fragment>
  vec2 q=vSkyW.xz;float n1=texture2D(uNoise,q/61.).r,n2=texture2D(uNoise,q/17.+.3).r,n3=texture2D(uNoise,q/4.3+.7).r,flatness=smoothstep(.985,.998,normalize(vSkyN).y);
- diffuseColor.rgb*=(.84+.34*n1*n2+.1*n3)*(.86+.28*texture2D(uNoise,q*.83).b);                                                // patches and wear
+ // stone chips: how rough each one is and which way it leans, at two scales so that the pattern does not repeat
+ vec3 chip=mix(texture2D(uAsph,q*.62).rgb,texture2D(uAsph,mat2(.8,.6,-.6,.8)*q*.27).rgb,smoothstep(.35,.65,n2));float shade=dot(diffuseColor.rgb,vec3(.33)),paint=smoothstep(.22,.42,shade);
+ diffuseColor.rgb*=(.84+.34*n1*n2+.1*n3)*mix(1.28-.42*chip.b,1.,paint*.6)*(.93+.14*texture2D(uNoise,q*.83).b);                 // patches and wear
  float level=n1*.55+n2*.45+n3*.07;
  float puddle=uWet<.01?0.:smoothstep(0.,.05,level-mix(.76,.57,uWet))*mix(.35,1.,flatness)*${puddles.toFixed(2)};
  float snowy=smoothstep(uRoadSnow,uRoadSnow+90.,vSkyW.y+n1*50.),snow=snowy*smoothstep(.36,.6,n2*.6+n3*.45);puddle*=1.-snowy;float wet=uWet*(1.-snow);
  diffuseColor.rgb*=mix(1.,.56,wet);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.03,.032),puddle*.72);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.82,.88),snow*.92);`)
- .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(mix(roughness,.42,wet),.06,puddle);')
+ .replace('#include <roughnessmap_fragment>',`float roughnessFactor=clamp(roughness*(.5+.68*chip.b)-.1*(1.-smoothstep(.02,.1,shade))*n1,.3,1.);roughnessFactor=mix(roughnessFactor,.55,paint*.7);roughnessFactor=mix(mix(roughnessFactor,.3+.22*chip.b,wet),.06,puddle);`)
+ .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+ {float k=smoothstep(75.,12.,distance(cameraPosition,vSkyW))*(1.-puddle)*(1.-snow*.8)*mix(1.,.4,paint)*flatness*${(.8*Math.min(1,puddles+.0)).toFixed(2)};if(k>.01)normal=normalize(normal+(viewMatrix*vec4((chip.r-.5)*k,0.,(chip.g-.5)*k,0.)).xyz);}`)
  .replace('#include <dithering_fragment>',`#include <dithering_fragment>
  {vec3 V=normalize(cameraPosition-vSkyW);float gloss=max(puddle,wet*.3);vec2 rp=vec2(0.);
  if(uRain>.02){vec2 a=q*1.7,b=q*2.9;rp=(vec2(texture2D(uNoise,a+uTime*.9).g,texture2D(uNoise,a.yx-uTime*.8).g)+vec2(texture2D(uNoise,b-uTime*1.3).g,texture2D(uNoise,b.yx+uTime*1.1).g)-1.)*.11*uRain;}
@@ -144,33 +151,11 @@ function fall(dt,cam,vx,vz){const high=sm(400,500,cam.position.y),r=api.rain*(1-
  set(rain,rainM,cl(r*1.1,0,1),shift,vel,mix(1,.5,api.night));set(snow,snowM,cl(s*1.4,0,1),shiftS,vs,mix(1,.55,api.night))}
 const tmpV=v3();
 
-/* ---------- lamps ---------- */
-const GN=1400,PN=420;let gp,gc,gs;
-function lamps(){gp=new Float32Array(GN*3);gc=new Float32Array(GN*3);gs=new Float32Array(GN);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(gp,3));g.setAttribute('color',new THREE.BufferAttribute(gc,3));g.setAttribute('size',new THREE.BufferAttribute(gs,1));
- glow=new THREE.Points(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,premultipliedAlpha:true,uniforms:{uH:u(720)},vertexShader:'attribute float size;attribute vec3 color;varying vec3 c;uniform float uH;void main(){vec4 v=modelViewMatrix*vec4(position,1.);c=color*smoothstep(520.,240.,-v.z);v.xyz*=1.-.35/max(-v.z,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(size*uH/max(-v.z,.5),1.5,240.);}',
-  fragmentShader:'varying vec3 c;void main(){float r=length(gl_PointCoord-.5)*2.;float k=pow(max(1.-r,0.),2.6)*.55+smoothstep(.22,.08,r);gl_FragColor=vec4(c*k,0.);}'}));glow.frustumCulled=false;glow.renderOrder=15;scene.add(glow);
- pools=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-PI/2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6,blending:THREE.AdditiveBlending,premultipliedAlpha:true,uniforms:{},vertexShader:'varying vec2 q;varying vec3 c;varying float f;void main(){q=uv*2.-1.;vec4 v=viewMatrix*instanceMatrix*vec4(position,1.);c=vec3(1.);\n#ifdef USE_INSTANCING_COLOR\nc=instanceColor;\n#endif\nf=smoothstep(260.,120.,-v.z);gl_Position=projectionMatrix*v;}',
-  fragmentShader:'varying vec2 q;varying vec3 c;varying float f;void main(){float r=length(q);gl_FragColor=vec4(c*pow(max(1.-r,0.),1.7)*f,0.);}'}),PN);
- pools.setColorAt(0,col(0));pools.frustumCulled=false;pools.renderOrder=3;scene.add(pools);
- lamp=new THREE.SpotLight(0xfff1d8,0,85,.52,.75,1.1);lamp.castShadow=false;scene.add(lamp,lamp.target)}
-const o3=new THREE.Object3D,cc=col(0);
-function lights(cam,me,cars,player){const on=sm(.25,.6,max(U.uNight.value,api.cover>.95?.35*api.rain:0));api.lampsOn=on;let n=0,k=0;
- const dot=(x,y,z,r,g,b,s)=>{if(n>=GN)return;gp[n*3]=x;gp[n*3+1]=y;gp[n*3+2]=z;gc[n*3]=r;gc[n*3+1]=g;gc[n*3+2]=b;gs[n++]=s};
- const pool=(x,y,z,yaw,w,l,c,b)=>{if(k>=PN)return;o3.position.set(x,y,z);o3.rotation.set(0,yaw,0);o3.scale.set(w,1,l);o3.updateMatrix();pools.setMatrixAt(k,o3.matrix);pools.setColorAt(k++,cc.set(c).multiplyScalar(b))};
- const cx=cam.position.x,cz=cam.position.z,car1=(c,own)=>{const s=sin(c.yaw),q=cos(c.yaw),y=own?c.h:c.y,tx=cx-c.x,tz=cz-c.z,d=hypot(tx,tz)||1,f=(tx*s+tz*q)/d;if(d>380)return;const i=Cars.info[c.id]||{hgt:1.4},hy=y+min(i.hgt*.5,.95)-sin(c.pitch||0)*c.hl;
-  for(const a of[-1,1]){const lx=q*a*c.hw*.72,lz=-s*a*c.hw*.72;if(!own&&f>.05)dot(c.x+s*c.hl+lx,hy,c.z+q*c.hl+lz,1.*on*f,.93*on*f,.78*on*f,1.5);if(f<-.05){const br=(own?c.braking:c.brk)?1:.45;dot(c.x-s*c.hl+lx,hy+.08,c.z-q*c.hl+lz,br*on*-f,.05*br*on,.03*br*on,own?.7:.9)}}
-  if(!own&&d<230)pool(c.x+s*(c.hl+7),y+.06,c.z+q*(c.hl+7),c.yaw,7,17,0xffedc8,.34*on)};
- if(on>.01){for(const p of City.lamps()){dot(p[0],p[1],p[2],1*on,.8*on,.5*on,2.6);if(hypot(p[0]-cx,p[2]-cz)<240)pool(p[0],p[3]+.05,p[2],0,20,20,0xffc478,.62*on)}
-  for(const c of cars)car1(c,false);if(player)car1(me,true)}
- glow.geometry.setDrawRange(0,n);for(const a of['position','color','size'])glow.geometry.attributes[a].needsUpdate=true;glow.visible=n>0;glow.material.uniforms.uH.value=ren.domElement.height/1.2;
- pools.count=k;pools.visible=k>0;pools.instanceMatrix.needsUpdate=true;if(pools.instanceColor)pools.instanceColor.needsUpdate=true;
- const s=sin(me.yaw),q=cos(me.yaw);lamp.intensity=7*on;lamp.position.set(me.x+s*(me.hl-.2),me.h+.75,me.z+q*(me.hl-.2));lamp.target.position.set(me.x+s*24,me.h-.4-sin(me.pitch||0)*24,me.z+q*24)}
-
 /* ---------- every frame ---------- */
-api.init=(r,sc,s,h)=>{ren=r;scene=sc;sun=s;hemi=h;U.uNoise.value=noiseTex();makeDome();falling();lamps();if(!(Traffic.clock>0))Traffic.clock=save.clock||9*HOUR;forecast();light()};
+api.init=(r,sc,s,h)=>{ren=r;scene=sc;sun=s;hemi=h;U.uNoise.value=noiseTex();makeDome();falling();Lights.init(scene,ren);if(!(Traffic.clock>0))Traffic.clock=save.clock||9*HOUR;forecast();light()};
 api.update=(dt,cam,me,cars,player)=>{api.alt=me.h||0;U.uTime.value=(U.uTime.value+dt)%4000;forecast();
  U.uWet.value+=(api.wet-U.uWet.value)*min(1,dt*2);U.uRain.value=api.rain;U.uSnow.value=api.snowLine;U.uRoadSnow.value=api.snowLine+90;api.wet=U.uWet.value;
- light();dome.position.copy(cam.position);fall(dt,cam,sin(me.yaw)*me.vx,cos(me.yaw)*me.vx);lights(cam,me,cars,player);
+ light();dome.position.copy(cam.position);fall(dt,cam,sin(me.yaw)*me.vx,cos(me.yaw)*me.vx);api.lampsOn=sm(.25,.6,max(U.uNight.value,api.cover>.95?.35*api.rain:0));Lights.update(cam,me,cars,player,api.lampsOn);
  for(const m of lits)m.emissiveIntensity=U.uNight.value*1.1;Cars.shine(mix(.16,1,(1-api.night)*(1-.35*sm(.6,1,api.cover))),api.lampsOn)};
 // how much of the tyres' grip is left: wet tar, then snow on the mountain roads
 api.grip=y=>{const s=sm(api.snowLine+90,api.snowLine+200,y);return(1-.16*api.wet*(1-s))*(1-.27*s)};

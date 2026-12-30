@@ -2,7 +2,7 @@ import { FLAG } from './protocol.js';
 
 // Players simulate their own car; the server checks the result is possible.
 // Distance is a budget that refills at the car's top speed, so network jitter is tolerated but speeding is not.
-const WORLD = { x0: -6500, x1: 10200, z0: -6200, z1: 6200, y0: -300, y1: 2600 };
+const WORLD = { x0: -6500, x1: 10200, z0: -6200, z1: 13200, y0: -300, y1: 2600 };
 const MARGIN = 1.15, SPARE = 8, BURST = 1.2;    // headroom for downhill runs, collisions and late packets
 
 export const limitFor = mph => mph * 0.44704 * MARGIN + SPARE;
